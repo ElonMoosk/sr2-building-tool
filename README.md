@@ -1,0 +1,59 @@
+# SR2 Building Tool · AI 快速上手
+
+在 Windows 上检查、预览或编辑 Juno: New Origins（SimpleRockets 2）的载具 XML。第一次接手，先确定用户要处理哪一份文件，以及是否需要写回。下面的命令使用 PowerShell，工作目录为本 README 所在文件夹。
+
+| 用户的目标 | 首先打开 | 完成时交付 |
+| --- | --- | --- |
+| 找断连、核对结构 | [体检器](scripts/audit_craft.py) | 零件 ID、所在子树、问题范围 |
+| 看外形、对比参考 | [渲染器](scripts/render_craft.py) | 同角度、同尺度的前后视图与近似项 |
+| 改造、镜像、移植程序 | [操作规范](SKILL.md) · [XML 速查](references/craft_xml_format.md) · [工具库](scripts/craftlib.py) | 变更范围、验证结果、备份位置 |
+| 游戏闪退、栈预留 | [诊断指南](references/stack-overflow.md) | 日志证据与处理结果。仅诊断时保留游戏程序和存档原样 |
+
+## 1　定位文件，只读检查
+
+先运行第一段。若用户已给出绝对路径，直接把它赋给 $craft。否则按列表中的完整文件名选择，避免自动选中同名备份或最近修改的其它设计。
+
+```powershell
+python -c "import sys, numpy, PIL; print(sys.executable)"
+$designs = Join-Path $HOME 'AppData\LocalLow\Jundroo\SimpleRockets 2\UserData\CraftDesigns'
+Get-ChildItem -LiteralPath $designs -Filter *.xml | Select-Object Name,LastWriteTime,Length
+```
+
+替换下方文件名。检查结果和预览存在独立工作目录里。缺少依赖时可在所选 Python 环境运行 `python -m pip install numpy pillow`。
+
+```powershell
+$craft = (Resolve-Path -LiteralPath (Join-Path $designs '载具文件名.xml') -ErrorAction Stop).Path
+$work = Join-Path $env:TEMP ("sr2-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $work | Out-Null
+$baseline = (Get-FileHash -LiteralPath $craft -Algorithm SHA256).Hash
+python scripts/edit_craft.py info $craft
+python scripts/audit_craft.py $craft
+python scripts/render_craft.py $craft -o "$work/before.png" --views front,side,top,iso --fit global
+```
+
+只做检查或预览时，到这里即可。检查同一载具的两版时，分别记录哈希。编号可能复用，按类型、位置、父子连接和局部轴交叉确认。
+
+## 2　准备局部修改
+
+先读[建模规则](references/modeling_rules.md)和[原始规范](references/directives_full.txt)。以当前存档为基线，保留无关改动。参考模型至少用三个不共线锚点配准。对镜像件核对左右对应、转轴、输入和运动净空。迁移程序时同步检查零件引用。
+
+在工作目录创建 edit.py，入口为 `def main(craft, helpers):`。craft 是当前设计，helpers 是 craftlib 模块。只修改内存中的目标对象，交给工具保存。预演仍会导入并执行脚本，先确认没有顶层写文件、启动程序或其它副作用。
+
+```powershell
+$edit = Join-Path $work 'edit.py'
+python scripts/edit_craft.py apply $craft --script $edit --expect-sha256 $baseline --dry-run
+```
+
+## 3　授权后写回并回读
+
+仅在用户要求修改、预演成功且已核对变更范围后执行。若提示 baseline changed 或 save changed，重新读取最新档，比较差异并重做预演。保留旧哈希有助于发现游戏内的新修改。
+
+```powershell
+python scripts/edit_craft.py apply $craft --script $edit --expect-sha256 $baseline --backup-dir "$work/backups"
+if ($LASTEXITCODE -ne 0) { throw '写回未完成，请检查上方输出' }
+python scripts/edit_craft.py info $craft
+python scripts/audit_craft.py $craft
+python scripts/render_craft.py $craft -o "$work/after.png" --views front,side,top,iso --fit global
+```
+
+回读时对比新增、移除和修改的零件，复核连接、对称、程序引用和几何接触。外形尺寸变化时重新核对两次渲染的比例尺。报告中注明哪些结果来自离线检查、哪些已在游戏验证。将备份路径交给用户，长期保留的备份移到持久工作目录。
