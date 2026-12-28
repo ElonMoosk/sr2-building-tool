@@ -4,6 +4,7 @@
 
 | 用户的目标 | 首先打开 | 完成时交付 |
 | --- | --- | --- |
+| 合件、关节、控制、舱内交互 | [分项验收](references/integration.md) | 变更边界、测试结果和未验证项 |
 | 找断连、核对结构 | [体检器](scripts/audit_craft.py) | 零件 ID、所在子树、问题范围 |
 | 看外形、对比参考 | [渲染器](scripts/render_craft.py) | 同角度、同尺度的前后视图与近似项 |
 | 改造、镜像、移植程序 | [操作规范](SKILL.md) · [XML 速查](references/craft_xml_format.md) · [工具库](scripts/craftlib.py) | 变更范围、验证结果、备份位置 |

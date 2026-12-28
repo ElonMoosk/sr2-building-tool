@@ -1,9 +1,23 @@
 ---
 name: sr2-building-tool
-description: "在《SimpleRockets 2 / Juno: New Origins》中通过 Python 直接编辑 XML 存档制作高精度载具（飞机、航天器、舰船、地面车辆、步行机械、科幻载具）。当用户要求建模、改模、改造载具、修复存档结构、添加关节机构或舱门、迁移程序（FlightProgram）、处理镜像对称，排查大型载具加载、旋转视角时的栈溢出，或需要体检/渲染/对比载具存档时使用本技能。提供 craftlib 工具库、存档体检器、多视角离线渲染器与受控编辑工具。"
+description: "用于 SimpleRockets 2 / Juno: New Origins 各类载具 XML 存档的建模、改模、减件、拼缝、镜像、机构与关节限位、步态校准、程序迁移、Vizzy/VZ、MFD/HUD、乘员、灯光及相机诊断。也适用于存档差分、体检、离线渲染、受控写回及大型载具栈溢出排查。"
 ---
 
 # SR2BuildingTool — SimpleRockets 2 载具建模（XML 存档直编）
+
+## 先界定任务
+
+- 解释、查因、对比、评估均默认只读。先报告证据和不确定项。明确要求修改时才写回，限定到指定版本。几何、机械、程序可以分别授权。
+- **连续结构优先单件。** 新建、修缝、减件或迁移关节时，先看同一刚体上的梁、蒙皮、管线能否用一个变截面件实现。取消自由度或移动分界后，主动复查遗留拆件。独立运动、材质、功能、截面转折或碰撞需要分件时保留。不可因减件破坏原有功能或越过用户限定的修改范围。
+- 遇到以下任务，按需读取 [跨载具编辑与验收](references/integration.md) 对应小节。局部修补同时检查镜像侧和依赖项，发现范围外问题单列。
+  - 合件、拼接、对称、开孔 → 结构与镜像。
+  - 转轴、活塞、悬挂、步态、动捕 → 机构与控制。
+  - 飞控移植、仪表、遥测、乘员、灯光、视角 → 程序与舱内系统。
+  - 重存覆盖、回退、性能、发布 → 版本与验收。
+
+## 对比资料保留
+
+修改 Vn 时全程保留 Vn−1 的对比图和 HTML，包括局部图、叠图及页面依赖。当前版写回并回读验证、对比图和 HTML 生成成功后，保留当前版和上一版，仅清理上上版及更早的已识别对比产物。跳号时按实际成功版本排序。未完成或验证失败时跳过清理。不得误删共用 FBX 参照、存档、备份、源文件及归属不明的文件。自动脚本与手动清理均遵循此规则。
 
 在《SimpleRockets 2 / Juno: New Origins》的 CraftDesigns 存档目录中，用 Python 直接
 编辑 XML 存档，制作各类高精度载具。
@@ -31,9 +45,11 @@ description: "在《SimpleRockets 2 / Juno: New Origins》中通过 Python 直�
 - Ball 是球体。原生喷管按具体型号、缩放、喉口及内外壁建网格，不能当实体锥。Clamp 要求按真实截切面裁剪。先确认渲染器支持这些特性，缺少时标为近似，不能根据代理几何删除“穿模”件或填补假留白。
 - Fuselage 局部 Y 为纵向。先在局部检查两端中心和 XZ 直径，再变换到世界坐标核对实际跨度。细管误把长度写进截面会产生贯穿薄片。异常要查全车同类件，防止把合法薄盘误判。
 - 参考模型分离可见外表面和内部，至少三处锚点验证比例、镜向和原点。先锁定炮口、转轴、门洞等禁入区，按分段轮廓和结构分组重建。不得整排复制孤立炮位、用体素堆块替代结构，或以随意斜条填空。分区正侧俯视及斜视同尺度对照，检查接触和净空。
-- apply 只加载已审阅且导入无副作用的 main。预演后用 --expect-sha256 锁定 info 的完整哈希。工具不自动用不完整网格重算全舰边界。外轮廓变化时由脚本核算。另查镜像逐位配对、挂点、碰撞和程序引用，连接图可达不代表承力正确。
+- apply 只加载已审阅且导入无副作用的 main。预演后用 --expect-sha256 锁定 info 的完整哈希。工具不自动用不完整网格重算整台载具边界。外轮廓变化时由脚本核算。另查镜像逐位配对、挂点、碰撞和程序引用，连接图可达不代表承力正确。
 
-## 执行顺序（不可颠倒）
+## 建模写回流程
+
+按任务选用下列步骤。仅改控制或程序可跳过外形参考和渲染。只读任务跳过写回。
 
 ### 1. 先读规范
 
@@ -110,7 +126,7 @@ python .\scripts\edit_craft.py info $craft
 - 本舰沿用八组同机位对照，每组保留 Juno 和 FBX 两张独立 PNG，每张至少 2400 × 1440。交付可直接打开的高清单图及含 16 张原图的压缩包。核对每张尺寸、视角编号、版本和压缩包可读性。改模后重渲染受影响视图，复用参考图前确认相机与隐藏清单未变。
 - 圆管和端盖近景检查实际渲染器的截面采样。本舰精查采用每圈 64 段，快速预览的 16 段容易引入折角。分别记录离线采样和游戏内实测结果，提高渲染采样不会改变存档几何。
 - 沿管轴提取截面，分别核对扁压条、圆管、圆弧端盖和阶梯收口。正视查漏件、轮廓和层级，掠视查弯头平切面、分段接缝、套环偏心、支撑穿板和悬空端点。特别检查筒体之间的小盒、凸条及背面回接。修后用原机位复拍，并用几何数据复核两端接触和嵌入量。
-- 按空间位置、方向和尺寸匹配上下及左右组件，勿按连续编号推断对应关系。区分逐件实测与近似拟合，报告残余偏差和未覆盖部位。仅有全舰连通、零告警或缩略图一致，不能据此宣称完全拟合。
+- 按空间位置、方向和尺寸匹配上下及左右组件，勿按连续编号推断对应关系。区分逐件实测与近似拟合，报告残余偏差和未覆盖部位。仅有整台载具连通、零告警或缩略图一致，不能据此宣称完全拟合。
 
 #### FBX 打光与形体复核
 
@@ -135,7 +151,7 @@ python .\scripts\edit_craft.py info $craft
 
 ### 5. 验证与迭代
 
-**全舰几何检查**。建模、复刻、排查悬空、穿模、歪斜或成排错位时，按 [全舰几何检查方法](references/full-geometry.md) 执行。先用 [geometry_audit.py](scripts/geometry_audit.py) 列出全部零件并筛查六面接触，再核对真实承载面、法线、轴线、整组偏移和参考模型。连接有效、邻盒接触或渲染看似正常均不足以判定安装正确。按类型报告覆盖范围和未核项。
+**整台载具几何检查**。建模、复刻、排查悬空、穿模、歪斜或成排错位时，按 [整台载具几何检查方法](references/full-geometry.md) 执行。先用 [geometry_audit.py](scripts/geometry_audit.py) 列出全部零件并筛查六面接触，再核对真实承载面、法线、轴线、整组偏移和参考模型。连接有效、邻盒接触或渲染看似正常均不足以判定安装正确。按类型报告覆盖范围和未核项。
 
 ```bash
 "$PY" scripts/audit_craft.py "<存档路径>"          # 结构体检
@@ -175,8 +191,16 @@ python .\scripts\edit_craft.py info $craft
 
 修改前备份到工作目录；写入后**重新读取存档验证**。
 
-```bash
-"$PY" scripts/edit_craft.py apply "<存档路径>" --script mod.py --backup-dir "<工作目录>/backup"
+```powershell
+# $patch、$backup 分别为已审阅脚本和工作区备份目录的绝对路径
+# $sha 为制定补丁时保存的 64 位十六进制 SHA256
+if ((Get-FileHash -LiteralPath $craft -Algorithm SHA256).Hash -ne $sha) { throw "基线变化，请重新核对存档" }
+python .\scripts\edit_craft.py info $craft
+# 与制定补丁时记录的完整哈希比对，变化时重做差分。两次 apply 共用该基线。
+python .\scripts\edit_craft.py apply $craft --script $patch --backup-dir $backup --expect-sha256 $sha --dry-run
+if ($LASTEXITCODE -ne 0) { throw "预演失败" }
+# 审阅预演结果后单独执行
+python .\scripts\edit_craft.py apply $craft --script $patch --backup-dir $backup --expect-sha256 $sha
 ```
 
 `mod.py` 需定义 `main(craft, helpers)`，`craft` 是 `craftlib.Craft` 实例。
@@ -195,10 +219,10 @@ python .\scripts\edit_craft.py info $craft
 | 坐标 | X 左右、Y 上下、Z 前后（以实际载具为准） |
 | 旋转 | Unity ZXY 欧拉序，矩阵 `Ry @ Rx @ Rz`；禁止直接相加欧拉角 |
 | Fuselage | `bottomScale`/`topScale` = 截面半尺寸；`offset` = 两端中心位移的一半；`partScale` 作用于 offset 与截面半径 |
-| 镜像 | X 轴镜像用 `H @ R @ H`（`H = diag(-1,1,1)`），并处理输入反向 |
+| 镜像 | X 轴镜像用 `H @ R @ H`（`H = diag(-1,1,1)`），按末端运动判断是否需要反向，防止重复取反 |
 | 原点 | 游戏重存后原点会移动，必须由现有零件建立局部参考系 |
 | Rotator1 | 通常挂点 1 接固定端、挂点 0 接运动端，先用当前模板核对 |
-| 隐藏转轴 | 默认 Glass Exterior 材质，索引从当前存档主题确认，不硬编码；常用 `scale="10"` + `massScale="0.00001"` + `partScale="0.2,0.2,0.2"` |
+| 隐藏转轴 | 默认 Glass Exterior 材质，索引从当前存档主题确认，不硬编码；以下为历史示例，先按当前同类件校核质量、碰撞和驱动能力，勿跨载具套用 `scale="10"` + `massScale="0.00001"` + `partScale="0.2,0.2,0.2"` |
 | 连接层级 | 主控 → 主体 → 子组件 → 末端；禁止全挂根节点、跨关节刚性连接、左右串联 |
 | 材质 | `DesignerSettings/Theme` 与 `Themes/Theme` 都要维护 |
 | 输入方向 | 离线数学方向曾与游戏实际相反，**以用户实测为准** |
@@ -213,14 +237,7 @@ python .\scripts\edit_craft.py info $craft
 | `scripts/edit_craft.py` | `info` / `diff` / `apply`（备份 → 写入 → 回读验证） |
 | `scripts/attach_defaults.py` | 各零件类型的默认挂点表 |
 
-**解释器**：带 numpy 2.5.4 与 Pillow 13.0.0 的是
-`C:\Users\Username\AppData\Local\Programs\Python\Python312\python.exe`。
-WorkBuddy 默认的 python 3.13 **没有** numpy/Pillow，渲染与体检需显式指定。
-
-**存档目录**：`C:\Users\Username\AppData\LocalLow\Jundroo\SimpleRockets 2\UserData\CraftDesigns`
-
-**历史工作目录**：`C:\Users\Username\Documents\Codex\2026-12-17\new-chat`
-（`work/` 内有建模、坐标变换、镜像、碰撞检查、离线渲染、程序迁移脚本，可研究复用）
+**环境**：按 [快速上手](README.md) 发现 Python 和存档目录，按实际任务验证依赖导入。历史项目脚本只作参考，先检查导入副作用和硬编码路径。
 
 ## 常见陷阱
 
@@ -229,6 +246,6 @@ WorkBuddy 默认的 python 3.13 **没有** numpy/Pillow，渲染与体检需显�
 * `topScale="0,0"`（收敛为点）是合法锥体，不是错误；只有底顶同时退化才是异常。
 * 包围盒校验只覆盖 Fuselage 家族零件；存档含 Wing/Strut 等其它零件时偏差属预期。
 * 镜像配对在 **Group 的两个 Slice 之间逐位对应**，不是在单个 Slice 内部对折。
-* 写盘必须是 UTF-8 BOM + CRLF + 2 空格缩进，否则游戏可能拒绝加载。
+* 工具默认使用 UTF-8 BOM、CRLF、两空格缩进。先检查原档与序列化结果，避免把换行或编码差异误诊为游戏拒载。
 
 预览支持 Fuselage1 Clamp、Ball1、圆鼻锥和 Electric/Bell 喷管。喷管从本机游戏资源读取网格，需 UnityPy，可用 SR2_DATA 指向游戏 Data 目录。曲线近似，其他引擎仍用代理几何。体检包围盒未同步这些特殊网格。

@@ -1,16 +1,10 @@
 # 建模工作规范（源自腾讯文档《使用AI编辑载具模型前注入此文》）
 
-原文副本见 `references/directives_full.txt`。本文件是该文的执行摘要 + 本地补充。
+原文副本见 `directives_full.txt`。本文件是该文的执行摘要 + 本地补充。
 
-## 环境
+## 环境与适用范围
 
-| 项 | 路径 |
-|---|---|
-| 游戏存档目录 | `C:\Users\Username\AppData\LocalLow\Jundroo\SimpleRockets 2\UserData\CraftDesigns`（281 个 XML） |
-| 历史工作目录 | `C:\Users\Username\Documents\Codex\2026-12-17\new-chat`（`work/` 687 文件、`outputs/` 74 文件） |
-| 可复用脚本 | `work/render.py`（离线渲染）、`atrllib.py`（Part/Connection 审计）、`atrltransfer.py`、`atrlmechanics.py`、`audit.py`、`validate.py` |
-| Python（含 numpy/PIL） | `C:\Users\Username\AppData\Local\Programs\Python\Python312\python.exe`（numpy 2.5.4、Pillow 13.0.0） |
-| 默认 python 3.13 | **无** numpy/PIL，渲染与体检需显式指定上面的 3.12 解释器 |
+见 [环境检测](../README.md) 和 [分项验收](integration.md)。以下写回要求仅适用于实际编辑。纯诊断不修改存档。
 
 ## 工作纪律
 
@@ -117,7 +111,7 @@
 
 ## 程序迁移
 
-完整复制 FlightProgram，检查程序引用的零件编号、名称、变量、子零件、激活组和
+整套迁移时完整复制指定 FlightProgram，局部更新只替换目标块，检查程序引用的零件编号、名称、变量、子零件、激活组和
 InputController，按**实际功能、空间位置、旋转轴向及连接关系**匹配对应零件，
 **不能仅凭编号盲目复制**。注意转轴限角、速度、阻尼、惯性等机械属性与程序输出的匹配关系，
 保留无关程序和用户已有设置。
@@ -136,8 +130,8 @@ InputController，按**实际功能、空间位置、旋转轴向及连接关系
 8. **源参考模型对照**（当以 FBX / 参考图 / 三视图 / 实物为建模依据时必做）：
    从源参考模型学习并生成 XML 模型后，逐部件检查**合理性**与**还原度**。
    - 合理性：每个部件的位置、尺寸、朝向、挂点层级、结构依据是否合理，是否破坏
-     存档中已有的高精细度部件；用定量指标（零件密度 `件/m`、特征半宽中位、
-     包围盒偏差）验证修改净效果必须提升或持平，下降则判不合格、不得写入。
+     存档中已有的高精细度部件；按目标比较外形误差、接缝、净空、功能与物理变化。件数密度只用于定位可能缺失或重复的区域。连续结构优先单件，减件后仍需复查附件与程序引用。
+
    - 还原度：XML 与源模型逐段/逐部件比对轮廓、设备类型、布局与密度，用正交投影
      叠加、占位栅格重合率、局部配准残差量化；区分"造型语言一致"与"逐三角面复制"，
      如实说明无法精确还原的部分。
