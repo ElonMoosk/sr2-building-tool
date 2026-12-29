@@ -2,6 +2,14 @@
 
 在 Windows 上检查、预览或编辑 Juno: New Origins（SimpleRockets 2）的载具 XML。第一次接手，先确定用户要处理哪一份文件，以及是否需要写回。下面的命令使用 PowerShell，工作目录为本 README 所在文件夹。
 
+## 第一次使用
+
+下载完整仓库，保留 SKILL.md、scripts 和 references 的相对位置。在助手中启用此技能，附上 XML 并说明目标即可。例如：
+
+> 请检查附件中的载具是否有断连，列出相关零件 ID，保持原文件不变。
+
+也可复制[通用提示词](references/directives_full.txt)。旧版提示中的历史工作目录可以直接删去。无需作者的文件、历史会话或本机游戏安装。
+
 | 用户的目标 | 首先打开 | 完成时交付 |
 | --- | --- | --- |
 | 合件、关节、控制、舱内交互 | [分项验收](references/integration.md) | 变更边界、测试结果和未验证项 |
@@ -12,22 +20,24 @@
 
 ## 1　定位文件，只读检查
 
-先运行第一段。若用户已给出绝对路径，直接把它赋给 $craft。否则按列表中的完整文件名选择，避免自动选中同名备份或最近修改的其它设计。
+已拿到 XML 时，在 PowerShell 中运行下面的命令并输入文件完整路径（不加引号）。若需要先找存档，可用 Windows 默认目录列出候选。自定义目录或其他系统直接使用实际 XML 路径。
 
 ```powershell
+$env:PYTHONIOENCODING = 'utf-8'
 python -c "import sys, numpy, PIL; print(sys.executable)"
-$designs = Join-Path $HOME 'AppData\LocalLow\Jundroo\SimpleRockets 2\UserData\CraftDesigns'
-Get-ChildItem -LiteralPath $designs -Filter *.xml | Select-Object Name,LastWriteTime,Length
+if ($env:OS -eq 'Windows_NT') { $designs = Join-Path $HOME 'AppData\LocalLow\Jundroo\SimpleRockets 2\UserData\CraftDesigns'
+  if (Test-Path -LiteralPath $designs -PathType Container) { Get-ChildItem -LiteralPath $designs -Filter *.xml -File | Select-Object FullName } }
 ```
 
-替换下方文件名。检查结果和预览存在独立工作目录里。缺少依赖时可在所选 Python 环境运行 `python -m pip install numpy pillow`。
+以下命令会提示输入目标文件，并使用独立临时目录保存预览。缺少依赖时可运行 `python -m pip install numpy pillow`。
 
 ```powershell
-$craft = (Resolve-Path -LiteralPath (Join-Path $designs '载具文件名.xml') -ErrorAction Stop).Path
-$work = Join-Path $env:TEMP ("sr2-" + [guid]::NewGuid())
+$craft = (Resolve-Path -LiteralPath (Read-Host 'XML 完整路径') -ErrorAction Stop).Path
+$work = Join-Path ([IO.Path]::GetTempPath()) ('sr2-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $work | Out-Null
 $baseline = (Get-FileHash -LiteralPath $craft -Algorithm SHA256).Hash
 python scripts/edit_craft.py info $craft
+if ($LASTEXITCODE -ne 0) { throw "请核对 XML 文件和 Python 环境" }
 python scripts/audit_craft.py $craft
 python scripts/render_craft.py $craft -o "$work/before.png" --views front,side,top,iso --fit global
 ```
@@ -36,7 +46,7 @@ python scripts/render_craft.py $craft -o "$work/before.png" --views front,side,t
 
 ## 2　准备局部修改
 
-先读[建模规则](references/modeling_rules.md)和[原始规范](references/directives_full.txt)。以当前存档为基线，保留无关改动。参考模型至少用三个不共线锚点配准。对镜像件核对左右对应、转轴、输入和运动净空。迁移程序时同步检查零件引用。
+先读[建模规则](references/modeling_rules.md)。只交付副本时，先复制到工作区并将 $craft 指向副本。对镜像件核对左右对应、转轴、输入和运动净空。迁移程序时同步检查零件引用。
 
 在工作目录创建 edit.py，入口为 `def main(craft, helpers):`。craft 是当前设计，helpers 是 craftlib 模块。只修改内存中的目标对象，交给工具保存。预演仍会导入并执行脚本，先确认没有顶层写文件、启动程序或其它副作用。
 
@@ -53,6 +63,7 @@ python scripts/edit_craft.py apply $craft --script $edit --expect-sha256 $baseli
 python scripts/edit_craft.py apply $craft --script $edit --expect-sha256 $baseline --backup-dir "$work/backups"
 if ($LASTEXITCODE -ne 0) { throw '写回未完成，请检查上方输出' }
 python scripts/edit_craft.py info $craft
+if ($LASTEXITCODE -ne 0) { throw "请核对 XML 文件和 Python 环境" }
 python scripts/audit_craft.py $craft
 python scripts/render_craft.py $craft -o "$work/after.png" --views front,side,top,iso --fit global
 ```
