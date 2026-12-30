@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 COMMANDS = {
-    "info": "edit_craft", "diff": "edit_craft", "apply": "edit_craft",
+    "mesh": "mesh_craft", "info": "edit_craft", "diff": "edit_craft", "apply": "edit_craft",
     "audit": "audit_craft", "render": "render_craft", "geometry": "geometry_audit",
 }
 

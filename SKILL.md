@@ -22,6 +22,10 @@ description: "用于 SimpleRockets 2 / Juno: New Origins 各类载具 XML 存档
 差分按零件 ID、连接内容和重复次数比较，保留程序指令顺序。忽略属性顺序和缩进。其他子节点按顺序对比，数字格式变化会报告。不会判断两个程序的运行效果是否相同。
 预演和写回都验证序列化后的候选文件。ERROR 阻止替换，WARN 需复核。只运行可信脚本，预演无法阻止 Python 脚本自身的文件操作。修改游戏存档统一走 apply，底层 Craft.save 仅用于导出工作副本。离线通过不代表游戏实测通过。
 
+## Mesh2Craft 兼容导入（实验）
+
+使用三角化 OBJ。查看[减件、保形与导入说明](references/mesh.md)。`python sr2.py mesh model.obj --target 12000 -o reduced.obj` 生成供原 Mod 导入的网格。加 `--template base.xml` 并将输出改为新的 XML，可直接生成原版机身面板。使用减面功能前安装 `requirements-mesh.txt`。按实际输出数评估预算，保留原件并验证轮廓、接缝和局部细节。
+
 ## 首次使用与路径定位
 
 - 以此文件所在目录定位 scripts 和 references。旧提示中的示例路径、历史工作区、生成脚本和备份均为可选资料。缺失时跳过，不查找作者目录，不要求用户补齐。仅在任务明确依赖特定历史文件时询问该文件。
