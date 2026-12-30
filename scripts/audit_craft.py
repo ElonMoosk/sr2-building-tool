@@ -81,6 +81,37 @@ def audit(path) -> Report:
     root = craft.root
     parts = craft.parts
 
+    if root.tag != "Craft" or not parts or root.find("Assembly/Parts") is None:
+        rep.error("xml", "需要非空 Craft/Assembly/Parts")
+        return rep
+    if len(parts) != sum(1 for _ in root.iter("Part")):
+        rep.error("id", "零件 ID 重复")
+    if root.find("Assembly/Connections") is None:
+        rep.error("xml", "缺少 Assembly/Connections")
+    for pid, part in parts.items():
+        for node, keys, size in (
+            (part, ("position", "rotation"), 3),
+            (part.find("Config"), ("partScale",), 3),
+            (part.find("Fuselage"), ("topScale", "bottomScale"), 2),
+            (part.find("Fuselage"), ("offset", "deformations"), 3),
+            (part.find("Fuselage"), ("cornerRadiuses", "clampDistances"), 8),
+        ):
+            if node is None:
+                continue
+            for key in keys:
+                if key in ("partScale", "deformations", "cornerRadiuses", "clampDistances") and key not in node.attrib:
+                    continue
+                try:
+                    values = [float(x) for x in node.get(key, "").split(",")]
+                    if len(values) != size or not all(map(math.isfinite, values)):
+                        raise ValueError
+                    if key in ("topScale", "bottomScale") and min(values) < 0:
+                        raise ValueError
+                except ValueError:
+                    rep.error("numeric", f"零件 {pid} 的 {key} 非法，要求 {size} 个有限数值，截面不得为负")
+    if rep.count(ERROR):
+        return rep
+
     # ---------- 1. XML / 引用完整性 ---------- #
     if root.get("xmlVersion") is None:
         rep.warn("xml", "根节点缺少 xmlVersion 属性")
@@ -95,16 +126,6 @@ def audit(path) -> Report:
             rep.error("commandpod", f"零件 {p.get('id')} 的 commandPodId={cpid} 无对应命令舱")
         if p.find("Config") is None:
             rep.warn("config", f"零件 {p.get('id')} 缺少 <Config>")
-        for tag in ("position", "rotation"):
-            val = p.get(tag)
-            if val is None:
-                rep.error("transform", f"零件 {p.get('id')} 缺少 {tag}")
-                continue
-            try:
-                if not all(math.isfinite(float(x)) for x in val.split(",")):
-                    rep.error("transform", f"零件 {p.get('id')} 的 {tag} 含非有限值：{val}")
-            except ValueError:
-                rep.error("transform", f"零件 {p.get('id')} 的 {tag} 无法解析：{val}")
 
     # Fuselage 数值合法性
     for p in parts.values():
@@ -113,14 +134,7 @@ def audit(path) -> Report:
             continue
         for key in ("bottomScale", "topScale"):
             val = f.get(key)
-            if val is None:
-                rep.error("fuselage", f"零件 {p.get('id')} 缺少 Fuselage@{key}")
-                continue
-            try:
-                vals = [float(x) for x in val.split(",")]
-            except ValueError:
-                rep.error("fuselage", f"零件 {p.get('id')} 的 {key} 无法解析：{val}")
-                continue
+            vals = [float(x) for x in val.split(",")]
             if all(v <= 0 for v in vals):
                 # 顶截面收敛为点是合法锥体（NoseCone1 半球等），仅当底截面也退化才是异常
                 other = "bottomScale" if key == "topScale" else "topScale"
@@ -131,14 +145,10 @@ def audit(path) -> Report:
                 else:
                     rep.info("fuselage",
                              f"零件 {p.get('id')} 的 {key} 收敛为点（锥体/刀刃）：{val}")
-            elif any(v < 0 for v in vals):
-                rep.error("fuselage", f"零件 {p.get('id')} 的 {key} 含负值：{val}")
             elif any(v == 0 for v in vals):
                 # 单轴为 0 是合法的刀刃/楔形截面，仅提示
                 rep.info("fuselage", f"零件 {p.get('id')} 的 {key} 单轴为 0（刀刃截面）：{val}")
-        if f.get("offset") is None:
-            rep.error("fuselage", f"零件 {p.get('id')} 缺少 Fuselage@offset")
-        elif all(abs(float(x)) < 1e-9 for x in f.get("offset").split(",")):
+        if all(abs(float(x)) < 1e-9 for x in f.get("offset").split(",")):
             rep.warn("fuselage", f"零件 {p.get('id')} 的 offset 近似为零，截面可能退化")
 
     # ---------- 2. 连接图遍历 ---------- #
@@ -176,18 +186,18 @@ def audit(path) -> Report:
     for p in parts.values():
         if p.get("rootPart") == "true":
             roots.add(int(p.get("id")))
-    if active and int(active) in parts:
+    if active in cp_ids:
         roots.add(int(active))
     if not roots:
         roots = {min(parts)} if parts else set()
     seen = set()
-    stack = list(roots)
+    stack = [int(active) if active in cp_ids else min(roots)]
     while stack:
         i = stack.pop()
         if i in seen:
             continue
         seen.add(i)
-        stack.extend(adj.get(i, ()) - seen)
+        stack.extend(adj.get(i, set()) - seen)
     unreachable = set(parts) - seen
     if unreachable:
         rep.error("graph", f"{len(unreachable)} 个零件与主结构不连通（孤立零件）："
@@ -196,6 +206,9 @@ def audit(path) -> Report:
 
     # ---------- 3. 刚体归属 ---------- #
     membership = craft.body_of()
+    extra = set(membership) - set(parts)
+    if extra:
+        rep.error("body", f"刚体引用未知零件：{sorted(extra)[:20]}")
     missing = set(parts) - set(membership)
     if missing:
         rep.error("body", f"{len(missing)} 个零件未归属任何刚体：{sorted(missing)[:20]}")
@@ -213,7 +226,7 @@ def audit(path) -> Report:
     for g in craft.symmetry_groups():
         mode = g.get("mode")
         root_pid = g.get("rootPartId")
-        if root_pid and int(root_pid) not in parts:
+        if not root_pid or int(root_pid) not in parts:
             rep.error("symmetry", f"Group rootPartId={root_pid} 不存在")
             continue
         slices = list(g.findall("Slice"))
@@ -305,7 +318,7 @@ def audit(path) -> Report:
     else:
         rep.warn("bounds", "无法计算包围盒（存在非有限坐标）")
 
-    # 重叠检测：同刚体内零件的包围盒粗查（仅启发式）
+    # 统计摘要。几何接触另见 geometry_audit.py。
     rep.info("summary", json.dumps(
         {k: v for k, v in craft.summary().items() if k != "part_types"},
         ensure_ascii=False))
@@ -325,7 +338,7 @@ def main():
         return 2
     try:
         rep = audit(p)
-    except ET_parse_error() as e:  # noqa
+    except (ET_parse_error(), OSError, ValueError, TypeError, IndexError) as e:  # noqa
         print(f"XML 解析失败：{e}", file=sys.stderr)
         return 2
 

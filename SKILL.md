@@ -5,6 +5,23 @@ description: "用于 SimpleRockets 2 / Juno: New Origins 各类载具 XML 存档
 
 # SR2BuildingTool — SimpleRockets 2 载具建模（XML 存档直编）
 
+## 2.0.0 · 统一入口
+
+在仓库根目录使用 Python 3.10+。安装依赖用 `python -m pip install -r requirements.txt`，检查环境用 `python sr2.py doctor`。旧脚本入口仍可用。
+
+| 命令 | 用途 |
+| --- | --- |
+| `python sr2.py info craft.xml` | 查看结构和基线 SHA256 |
+| `python sr2.py audit craft.xml --json` | 结构、数值、引用和连接审计 |
+| `python sr2.py diff old.xml new.xml --json` | 完整输出 XML 路径和前后值。人读版最多展示 50 条 |
+| `python sr2.py render craft.xml -o preview.png` | 离线预览 |
+| `python sr2.py geometry craft.xml -o contact.csv --tol 0.001` | 近似包围盒接触检查 |
+| `python sr2.py apply craft.xml --script edit.py --expect-sha256 HASH --dry-run` | 预演，正式写回时移除 --dry-run 并指定 --backup-dir |
+| `python -m unittest discover -s tests -v` | 仅使用临时合成样例运行回归测试 |
+
+差分按零件 ID、连接内容和重复次数比较，保留程序指令顺序。忽略属性顺序和缩进。其他子节点按顺序对比，数字格式变化会报告。不会判断两个程序的运行效果是否相同。
+预演和写回都验证序列化后的候选文件。ERROR 阻止替换，WARN 需复核。只运行可信脚本，预演无法阻止 Python 脚本自身的文件操作。修改游戏存档统一走 apply，底层 Craft.save 仅用于导出工作副本。离线通过不代表游戏实测通过。
+
 ## 首次使用与路径定位
 
 - 以此文件所在目录定位 scripts 和 references。旧提示中的示例路径、历史工作区、生成脚本和备份均为可选资料。缺失时跳过，不查找作者目录，不要求用户补齐。仅在任务明确依赖特定历史文件时询问该文件。

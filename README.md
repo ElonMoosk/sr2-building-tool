@@ -2,6 +2,23 @@
 
 在 Windows 上检查、预览或编辑 Juno: New Origins（SimpleRockets 2）的载具 XML。第一次接手，先确定用户要处理哪一份文件，以及是否需要写回。下面的命令使用 PowerShell，工作目录为本 README 所在文件夹。
 
+## 2.0.0 · 统一入口
+
+在仓库根目录使用 Python 3.10+。安装依赖用 `python -m pip install -r requirements.txt`，检查环境用 `python sr2.py doctor`。旧脚本入口仍可用。
+
+| 命令 | 用途 |
+| --- | --- |
+| `python sr2.py info craft.xml` | 查看结构和基线 SHA256 |
+| `python sr2.py audit craft.xml --json` | 结构、数值、引用和连接审计 |
+| `python sr2.py diff old.xml new.xml --json` | 完整输出 XML 路径和前后值。人读版最多展示 50 条 |
+| `python sr2.py render craft.xml -o preview.png` | 离线预览 |
+| `python sr2.py geometry craft.xml -o contact.csv --tol 0.001` | 近似包围盒接触检查 |
+| `python sr2.py apply craft.xml --script edit.py --expect-sha256 HASH --dry-run` | 预演，正式写回时移除 --dry-run 并指定 --backup-dir |
+| `python -m unittest discover -s tests -v` | 仅使用临时合成样例运行回归测试 |
+
+差分按零件 ID、连接内容和重复次数比较，保留程序指令顺序。忽略属性顺序和缩进。其他子节点按顺序对比，数字格式变化会报告。不会判断两个程序的运行效果是否相同。
+预演和写回都验证序列化后的候选文件。ERROR 阻止替换，WARN 需复核。只运行可信脚本，预演无法阻止 Python 脚本自身的文件操作。修改游戏存档统一走 apply，底层 Craft.save 仅用于导出工作副本。离线通过不代表游戏实测通过。
+
 ## 第一次使用
 
 下载完整仓库，保留 SKILL.md、scripts 和 references 的相对位置。在助手中启用此技能，附上 XML 并说明目标即可。例如：

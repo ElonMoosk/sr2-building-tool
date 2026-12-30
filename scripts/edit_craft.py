@@ -21,9 +21,8 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
-import json
 import os
-import shutil
+import xml.etree.ElementTree as ET
 import sys
 from pathlib import Path
 
@@ -48,32 +47,30 @@ def cmd_info(path):
     return 0
 
 
-def cmd_diff(old, new):
-    a = Craft.load(old)
-    b = Craft.load(new)
-    print(f"零件数  {len(a.parts)} -> {len(b.parts)}")
-    print(f"连接数  {len(a.connections)} -> {len(b.connections)}")
-    print(f"刚体数  {len(a.bodies)} -> {len(b.bodies)}")
-    added = set(b.parts) - set(a.parts)
-    removed = set(a.parts) - set(b.parts)
-    changed = []
-    for pid in set(a.parts) & set(b.parts):
-        if a.parts[pid].get("position") != b.parts[pid].get("position") \
-                or a.parts[pid].get("rotation") != b.parts[pid].get("rotation"):
-            changed.append(pid)
-    print(f"新增零件  {len(added)}: {sorted(added)[:20]}")
-    print(f"删除零件  {len(removed)}: {sorted(removed)[:20]}")
-    print(f"位姿变动  {len(changed)}: {sorted(changed)[:20]}")
-    return 0
+def cmd_diff(old, new, as_json=False):
+    from semantic_diff import report
+    return report(Craft.load(old), Craft.load(new), as_json)
+
+
+def validate(path):
+    from audit_craft import audit, ERROR, WARN
+    report = audit(path)
+    errors = [item["message"] for item in report.items if item["level"] == ERROR]
+    if errors:
+        raise ValueError(f"audit: {len(errors)} errors: " + " | ".join(errors[:8]))
+    print(f"audit: 0 errors, {report.count(WARN)} warnings")
 
 
 def check_graph(root):
-    ids=[x.get("id") for x in root.find("Assembly/Parts")]
+    if root.find("Assembly/Parts") is None or root.find("Assembly/Connections") is None:
+        raise ValueError("missing Parts or Connections")
+    ids=[x.get("id") for x in root.findall("Assembly/Parts/Part")]
     g={i:set() for i in ids}
     if not g or None in g or len(ids)!=len(g): raise ValueError("invalid IDs")
     for e in root.find("Assembly/Connections"):
         i,j=e.get("partA"),e.get("partB")
         if i==j: raise ValueError("self connection")
+        if i not in g or j not in g: raise ValueError("unknown connection ID")
         g[i].add(j)
         g[j].add(i)
     seen=set()
@@ -99,7 +96,6 @@ def cmd_apply(path, script, backup_dir, dry_run, expected):
     print(f"修改前  SHA256={before_hash[:16]}…  mtime={before_mtime}")
 
     stamp=target.stat().st_mtime_ns
-    print(before_hash,stamp)
     if expected and expected.lower()!=before_hash.lower(): raise ValueError("baseline changed")
     if not dry_run:
         folder=Path(backup_dir or "backups").resolve()
@@ -124,13 +120,17 @@ def cmd_apply(path, script, backup_dir, dry_run, expected):
         raise SystemExit(f"脚本 {script} 未定义 main(craft, helpers)")
 
     check_graph(craft.root)
-    if dry_run: return 0
-    with tempfile.NamedTemporaryFile(dir=target.parent,delete=False) as f: tmp=Path(f.name)
+    # Preview uses the same serialized candidate, without writing to the game folder.
+    with tempfile.NamedTemporaryFile(dir=None if dry_run else target.parent,
+                                     delete=False, suffix=".xml") as f:
+        tmp = Path(f.name)
     try:
         craft.save(tmp)
         check_graph(Craft.load(tmp).root)
+        validate(tmp)
         data=tmp.read_bytes()
         if sha256_of(target)!=before_hash or target.stat().st_mtime_ns!=stamp: raise ValueError("save changed")
+        if dry_run: return 0
         os.replace(tmp,target)
         if target.read_bytes()!=data: raise IOError("readback")
         check_graph(Craft.load(target).root)
@@ -148,6 +148,7 @@ def main():
     p_diff = sub.add_parser("diff")
     p_diff.add_argument("old")
     p_diff.add_argument("new")
+    p_diff.add_argument("--json", action="store_true")
 
     p_apply = sub.add_parser("apply")
     p_apply.add_argument("path")
@@ -157,10 +158,18 @@ def main():
 
     p_apply.add_argument("--expect-sha256")
     a = ap.parse_args()
+    try:
+        return dispatch(a)
+    except (ValueError, TypeError, OSError, KeyError, ET.ParseError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+
+def dispatch(a):
     if a.cmd == "info":
         return cmd_info(a.path)
     if a.cmd == "diff":
-        return cmd_diff(a.old, a.new)
+        return cmd_diff(a.old, a.new, a.json)
     return cmd_apply(a.path, a.script, a.backup_dir, a.dry_run, a.expect_sha256)
 
 
