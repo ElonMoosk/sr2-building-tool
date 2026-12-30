@@ -2,7 +2,7 @@
 
 在 Windows 上检查、预览或编辑 Juno: New Origins（SimpleRockets 2）的载具 XML。第一次接手，先确定用户要处理哪一份文件，以及是否需要写回。下面的命令使用 PowerShell，工作目录为本 README 所在文件夹。
 
-## 2.0.0 · 统一入口
+## 2.0.0 · P1 统一入口
 
 在仓库根目录使用 Python 3.10+。安装依赖用 `python -m pip install -r requirements.txt`，检查环境用 `python sr2.py doctor`。旧脚本入口仍可用。
 
@@ -21,7 +21,9 @@
 
 ## Mesh2Craft 兼容导入（实验）
 
-使用三角化 OBJ。查看[减件、保形与导入说明](references/mesh.md)。`python sr2.py mesh model.obj --target 12000 -o reduced.obj` 生成供原 Mod 导入的网格。加 `--template base.xml` 并将输出改为新的 XML，可直接生成原版机身面板。使用减面功能前安装 `requirements-mesh.txt`。按实际输出数评估预算，保留原件并验证轮廓、接缝和局部细节。
+优先用 `python sr2.py mesh hull.obj --template core.xml --max-parts 12000 -o result.xml` 控制全舰总件数。模板中先保留所需的指令舱、供电、执行机构、程序和灯光。核对模板零件与输出中的同 ID 零件及其内部连接。不要把原版面数当作全舰件数。仅旧版 --target 模式使用额外的减面依赖。
+
+使用三角化 OBJ。查看[减件、保形与导入说明](references/mesh.md)。`python sr2.py mesh model.obj --target 12000 -o reduced.obj` 生成供原 Mod 导入的网格。加 `--template base.xml` 并将输出改为新的 XML，可直接生成原版机身面板。使用 --target 前安装 `requirements-mesh.txt`。按实际输出数评估预算，保留原件并验证轮廓、接缝和局部细节。
 
 ## 第一次使用
 

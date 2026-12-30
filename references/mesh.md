@@ -2,9 +2,24 @@
 
 适用于三角化的几何模型。独立实现，不需要运行或分发 Mod 代码。原版 [Mesh2Craft](https://www.simplerockets.com/Mods/View/93780/Mesh2Craft) 可用于在游戏中继续导入减面后的 OBJ。
 
+## P1 · 按总零件数减件
+
+```powershell
+python sr2.py mesh hull.obj --template core.xml --max-parts 12000 --material 0 --thickness 0.012 -o light.xml
+python sr2.py audit light.xml
+```
+
+把需要原样保留的功能件、程序、灯光和手工细节放在单独的模板里。例子中的 core.xml 是用户准备的存档。若把整艘旧船直接作为模板，所有旧件都会占用预算。不要先按零件类别批量删除，先核对供电、指令舱、控制组、挂点与程序引用。对齐时先用 --scale 缩放，再用 --translate X Y Z 平移。--material 仅影响新面板，索引从零开始。
+
+- --max-parts 与 --target 二选一。前者使用 NumPy，按总数限制 XML 输出。若输出 OBJ，仅限制 OBJ 的三角面数，原 Mod 可能另加手柄等零件。--target 仍为旧版的软目标。
+- 优先检查可精确合并的三角形对。超出预算时按全局二次误差选择收缩边，保护折线、各分量的方向极值和长轮廓。默认锁定开放边界。用 --protect 对象名 锁定重点网格。每个分量至少保留原面数与 6 的较小值。保留条件可能导致输出少于上限或无法达标。
+- 同一批边收缩不共享相邻面，检查局部拓扑、重复面和法线翻转。不会自动修复输入中的自交、内面或非流形。没有可靠解时停止且不输出超预算文件。总件数以回读 XML 为准，模板零件会逐一比对。
+- 实测样例使用 45,362 个输入三角面、197 个连通分量、2,500 个预制件。得到 9,499 个面、9,483 个新面板，总计 11,983 件。样例的预制细节来自单独处理的模型，命令不会自动生成原文件中没有的喷口或设备。不同输入的压缩率不能据此保证。
+- 验收应单独比较外壳中面和参考网格，固定相机、投影与采样分辨率，检查八方向投影交并比、可见面深度和局部误差。再检查完整载具的灯光、动作组和物理表现。
+
 ## 两条路径
 
-在仓库根目录执行。减面使用可选的 fast-simplification，安装命令为 `python -m pip install -r requirements-mesh.txt`。只合并面板时可省略 --target 和可选依赖。
+在仓库根目录执行。减面使用可选的 fast-simplification，安装命令为 `python -m pip install -r requirements-mesh.txt`。使用 --max-parts 或只合并面板时可省略 --target 和可选依赖。
 
 ```powershell
 python sr2.py mesh ship.obj --target 12000 -o ship-light.obj
