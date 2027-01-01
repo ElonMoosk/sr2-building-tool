@@ -44,6 +44,44 @@ class MeshTest(unittest.TestCase):
             mesh.main()
         return json.loads(out.getvalue().splitlines()[-1])
 
+    def test_skew_loft(self):
+        points = np.array([[0,0,0],[3,0,0],[3,0,2],[0,0,2],
+                           [2,3,1],[4,3,1],[4,3,2],[2,3,2]])
+        world = points @ np.array(rotation_matrix([18,62,15])).T
+        self.obj.write_text("o Rail\n" + "".join("v %s %s %s\n" % tuple(v) for v in world)
+                            + "f 1 2 3\nf 1 3 4\nf 8 7 6\nf 8 6 5\nf 1 5 6\nf 1 6 2\nf 2 6 7\nf 2 7 3\nf 3 7 8\nf 3 8 4\nf 4 8 5\nf 4 5 1\n")
+        out = self.d / "loft.xml"
+        args = ["--template", self.base, "--primitives", "--max-parts", 4, "-o", out]
+        with self.assertRaises(SystemExit):
+            self.run_mesh(*args, "--protect", "Rail")
+        row = self.run_mesh(*args, "--translate", 1, 2, 3)
+        self.assertEqual(row["lofts"], 1)
+        actual = np.array(fuselage_vertices(Craft.load(out).parts[4]))
+        for v in world:
+            self.assertLess(np.linalg.norm(actual-v-[1,2,3], axis=1).min(), 1e-5)
+
+    def test_detail_fit(self):
+        from primitive_fit import detail_score, oriented_detail, rectangular_loft
+        v = np.array([[0,0,0],[3,0,0],[3,0,2],[0,0,2],
+                      [0,1,0],[3,1,0],[3,1,2],[0,1,2]])
+        tris = v[[[0,1,2],[0,2,3],[7,6,5],[7,5,4],[0,4,5],[0,5,1],
+                  [1,5,6],[1,6,2],[2,6,7],[2,7,3],[3,7,4],[3,4,0]]]
+        self.assertIsNone(rectangular_loft(tris[:-1]))
+        self.assertIsNotNone(rectangular_loft(tris))
+        c, _, d, occ = oriented_detail(tris, .001, 4, .6)
+        np.testing.assert_allclose(c, [1.5,.5,1])
+        np.testing.assert_allclose(sorted(d), [1,2,3])
+        self.assertAlmostEqual(occ, 1.)
+        self.assertEqual(detail_score(0, 0, 1), 0.)
+        self.assertGreater(detail_score(8, 10, 1), detail_score(2, 10, 1))
+
+    def test_mount(self):
+        from primitive_fit import mount_plan
+        shift, dims, support = mount_plan([1, .2, 2], 4, .1, True)
+        self.assertFalse(support)
+        self.assertAlmostEqual(dims[1]/2 - shift, .1)
+        self.assertTrue(mount_plan([1, .2, 2], 4, .7, True)[2])
+
     def test_merge(self):
         out = self.d / "out.xml"
         row = self.run_mesh("-o", out, "--template", self.base)

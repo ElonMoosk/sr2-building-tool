@@ -161,6 +161,12 @@ def panel_part(index, quad, thickness, pod, material):
     z /= np.linalg.norm(z)
     y = np.cross(z, x)
     rot = np.column_stack((x, y, z))
+    return solid_part(index, base, top, rot, [w, thickness],
+                      [np.linalg.norm(d - c), thickness], pod, material)
+
+
+def solid_part(index, base, top, rot, bottom_size, top_size, pod, material):
+    x, y, z = rot.T
     pitch = math.atan2(-z[1], math.hypot(z[0], z[2]))
     if math.hypot(z[0], z[2]) > 1e-12:
         yaw, roll = math.atan2(z[0], z[2]), math.atan2(x[1], y[1])
@@ -189,8 +195,8 @@ def panel_part(index, quad, thickness, pod, material):
     ET.SubElement(
         part,
         "Fuselage",
-        bottomScale=fmt([w / 2, thickness / 2]),
-        topScale=fmt([np.linalg.norm(d - c) / 2, thickness / 2]),
+        bottomScale=fmt(np.asarray(bottom_size) / 2),
+        topScale=fmt(np.asarray(top_size) / 2),
         offset=fmt((top - base) @ rot / 2),
         cornerRadiuses="0,0,0,0,0,0,0,0",
         deformations="0,0,0",
@@ -224,19 +230,25 @@ def export_xml(mesh, args):
             or int(material) >= len(theme.findall("Material"))
         ):
             raise ValueError("Material must exist in template palette")
-    for _, v, f in mesh:
-        for quad in panels(v, f):
-            parts.append(panel_part(index, quad, args.thickness, pod, material))
-            ET.SubElement(
-                connections,
-                "Connection",
-                partA=str(index),
-                partB=pod,
-                attachPointsA="3",
-                attachPointsB="0",
-            )
-            ids.append(str(index))
-            index += 1
+    def shapes():
+        for b, t, frame, w, W in args.lofts:
+            yield solid_part(index, b + args.translate, t + args.translate, frame, w, W, pod, material)
+        for _, v, f in mesh:
+            for quad in panels(v, f):
+                yield panel_part(index, quad, args.thickness, pod, material)
+
+    for part in shapes():
+        parts.append(part)
+        ET.SubElement(
+            connections,
+            "Connection",
+            partA=str(index),
+            partB=pod,
+            attachPointsA="3",
+            attachPointsB="0",
+        )
+        ids.append(str(index))
+        index += 1
     if args.max_parts and len(craft.parts) + len(ids) > args.max_parts:
         raise ValueError("Protected geometry exceeds total part limit")
     body.set("partIds", ",".join([body.get("partIds").rstrip(","), *ids]))
@@ -315,7 +327,12 @@ def main():
     )
     p.add_argument("--scale", type=float, default=1)
     p.add_argument("--thickness", type=float, default=0.01)
+    p.add_argument("--primitives", action="store_true",
+                   help="Replace closed rectangular lofts with one part before budgeting")
     args = p.parse_args()
+    args.lofts = []
+    if args.primitives and (not args.template or args.target):
+        p.error("--primitives requires --template and does not accept --target")
     if args.material is not None and not args.template:
         p.error("Material requires --template")
     if not np.isfinite(args.translate).all():
@@ -336,11 +353,21 @@ def main():
             points * args.scale, batches, args.target, args.relax_border, args.protect
         )
         base_count = len(Craft.load(args.template).parts) if args.template else 0
+        if args.primitives:
+            from primitive_fit import rectangular_loft
+            rest = []
+            for names, v, f in mesh:
+                fit = rectangular_loft(v[f]) if names[0] not in args.protect else None
+                if fit is None:
+                    rest.append((names, v, f))
+                else:
+                    args.lofts.append(fit)
+            mesh = rest
         if args.max_parts:
             from panel_budget import simplify
 
-            available = args.max_parts - base_count
-            if available <= 0:
+            available = args.max_parts - base_count - len(args.lofts)
+            if available < 0 or (available == 0 and mesh):
                 raise ValueError("Template exhausts part budget")
 
             # Use exact trapezoid pairing first if it already meets the cap.
@@ -354,11 +381,11 @@ def main():
             needed = estimate(mesh)
             if needed > available:
                 raise ValueError(
-                    f"Cannot meet cap with protected geometry: {needed + base_count} parts. No output written."
+                    f"Cannot meet cap with protected geometry: {needed + base_count + len(args.lofts)} parts. No output written."
                 )
         mesh = [(names, v + args.translate, f) for names, v, f in mesh]
         start = sum(len(f) for _, f in batches)
-        count = sum(len(f) for _, _, f in mesh)
+        count = sum(len(f) for _, _, f in mesh) + 12 * len(args.lofts)
         if args.template:
             added = export_xml(mesh, args)
         else:
@@ -369,7 +396,8 @@ def main():
                 {
                     "input_triangles": start,
                     "output_triangles": count,
-                    "components": len(mesh),
+                    "components": len(mesh) + len(args.lofts),
+                    "lofts": len(args.lofts),
                     "panels": added,
                     "total": base_count + added,
                     "merged": count - added,
